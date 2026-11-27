@@ -56,23 +56,54 @@ class users_crud {
     return mysqli_query($this->conn, $sql);
   }
 
-  public function verifyEmailByTokenHash(string $tokenHash): array|null {
+  public function consumeEmailVerificationByTokenHash(string $tokenHash): array|null {
     $tokenHash = mysqli_real_escape_string($this->conn, $tokenHash);
+
+    if (!mysqli_begin_transaction($this->conn)) {
+      return null;
+    }
+
     $result = mysqli_query($this->conn, "SELECT * FROM users
       WHERE email_verification_token = '$tokenHash'
         AND email_verification_expires > NOW()
         AND email_verified = 0
-      LIMIT 1");
-    return mysqli_fetch_assoc($result) ?: null;
-  }
+      LIMIT 1
+      FOR UPDATE");
 
-  public function markEmailVerified(int $id): bool {
-    return mysqli_query($this->conn, "UPDATE users SET
+    if (!$result) {
+      mysqli_rollback($this->conn);
+      return null;
+    }
+
+    $user = mysqli_fetch_assoc($result);
+    if (!$user) {
+      mysqli_rollback($this->conn);
+      return null;
+    }
+
+    $id = (int)$user['id'];
+    $updated = mysqli_query($this->conn, "UPDATE users SET
       email_verified = 1,
       email_verification_token = NULL,
       email_verification_expires = NULL,
       email_verification_last_sent_at = NULL
-      WHERE id = $id");
+      WHERE id = $id
+        AND email_verification_token = '$tokenHash'
+        AND email_verification_expires > NOW()
+        AND email_verified = 0");
+
+    if (!$updated || mysqli_affected_rows($this->conn) !== 1) {
+      mysqli_rollback($this->conn);
+      return null;
+    }
+
+    if (!mysqli_commit($this->conn)) {
+      mysqli_rollback($this->conn);
+      return null;
+    }
+
+    $user['email_verified'] = '1';
+    return $user;
   }
 
   public function setVerificationToken(int $id, string $tokenHash, string $expiresAt): bool {
@@ -113,6 +144,18 @@ class users_crud {
               email      = '$email'
             WHERE id = $id";
     return mysqli_query($this->conn, $sql);
+  }
+
+  public function updateProfile(int $id, string $firstName, string $lastName): bool {
+    $firstName = mysqli_real_escape_string($this->conn, $firstName);
+    $lastName = mysqli_real_escape_string($this->conn, $lastName);
+
+    $updated = mysqli_query($this->conn, "UPDATE users SET
+      first_name = '$firstName',
+      last_name = '$lastName'
+      WHERE id = $id");
+
+    return $updated && mysqli_affected_rows($this->conn) >= 0;
   }
 
   public function delete(int $id): bool {

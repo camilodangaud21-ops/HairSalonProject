@@ -5,6 +5,11 @@ require_once __DIR__ . '/../config/conection.php';
 require_once __DIR__ . '/../config/users_crud.php';
 require_once __DIR__ . '/../config/app.php';
 
+header('Content-Type: text/html; charset=UTF-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header("Content-Security-Policy: default-src 'self'; style-src 'unsafe-inline'; base-uri 'self'; frame-ancestors 'none'");
+
 $token = trim($_GET['token'] ?? '');
 
 function verificationPage(string $title, string $message, bool $success = false): void {
@@ -22,18 +27,16 @@ function verificationPage(string $title, string $message, bool $success = false)
 }
 
 if ($token === '' || !preg_match('/^[a-f0-9]{64}$/', $token)) {
+    http_response_code(400);
     verificationPage('Enlace no válido', 'El enlace de verificación no es válido.');
 }
 
 $crud = new users_crud();
-$user = $crud->verifyEmailByTokenHash(hash('sha256', $token));
+$user = $crud->consumeEmailVerificationByTokenHash(hash('sha256', $token));
 
 if (!$user) {
+    http_response_code(410);
     verificationPage('Enlace expirado', 'El enlace de verificación ya no es válido o ha expirado. Solicita un nuevo correo de verificación.');
-}
-
-if (!$crud->markEmailVerified((int)$user['id'])) {
-    verificationPage('No se pudo verificar', 'Ocurrió un error al activar tu correo. Inténtalo nuevamente.');
 }
 
 session_regenerate_id(true);

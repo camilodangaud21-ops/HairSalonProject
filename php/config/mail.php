@@ -6,14 +6,24 @@ require_once __DIR__ . '/app.php';
 function mail_config(): array {
     $localFile = __DIR__ . '/mail.local.php';
     $local = file_exists($localFile) ? require $localFile : [];
+
+    $getValue = static function (string $key, string $default = '') use ($local): string {
+        $environment = trim((string)(getenv($key) ?: ''));
+        if ($environment !== '') {
+            return $environment;
+        }
+        $localValue = trim((string)($local[$key] ?? ''));
+        return $localValue !== '' ? $localValue : $default;
+    };
+
     return [
-        'host' => $local['SMTP_HOST'] ?? getenv('SMTP_HOST') ?: '',
-        'port' => (int)($local['SMTP_PORT'] ?? getenv('SMTP_PORT') ?: 465),
-        'user' => $local['SMTP_USER'] ?? getenv('SMTP_USER') ?: '',
-        'password' => $local['SMTP_PASSWORD'] ?? getenv('SMTP_PASSWORD') ?: '',
-        'from' => $local['MAIL_FROM'] ?? getenv('MAIL_FROM') ?: '',
-        'from_name' => $local['MAIL_FROM_NAME'] ?? getenv('MAIL_FROM_NAME') ?: 'Isabel Rojas Beauty Salón & Spa',
-        'app_url' => rtrim($local['APP_URL'] ?? getenv('APP_URL') ?: '', '/'),
+        'host' => $getValue('SMTP_HOST'),
+        'port' => (int)$getValue('SMTP_PORT', '465'),
+        'user' => $getValue('SMTP_USER'),
+        'password' => $getValue('SMTP_PASSWORD'),
+        'from' => $getValue('MAIL_FROM'),
+        'from_name' => $getValue('MAIL_FROM_NAME', 'Isabel Rojas Beauty Salón & Spa'),
+        'app_url' => rtrim($getValue('APP_URL'), '/'),
     ];
 }
 
